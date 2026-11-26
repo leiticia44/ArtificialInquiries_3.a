@@ -91,9 +91,10 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
 <section class="card" id="authCard" aria-labelledby="authTitle">
   <h2 id="authTitle">Connexion</h2>
   <label>Adresse de l’API Omeka S
-    <input id="apiUrl" type="url" value="https://humanum-p8.fr/omk_artificialinquiries/api" spellcheck="false" list="apiList">
+    <input id="apiUrl" type="url" value="https://leiticia44.alwaysdata.net/proxy.php" spellcheck="false" list="apiList">
     <datalist id="apiList">
-      <option value="https://humanum-p8.fr/omk_artificialinquiries/api">Base commune du cours</option>
+      <option value="https://leiticia44.alwaysdata.net/proxy.php">Base commune (via mon relais, recommandé)</option>
+      <option value="https://humanum-p8.fr/omk_artificialinquiries/api">Base commune (accès direct, bloqué par CORS)</option>
       <option value="http://localhost/omekas/api">Omeka S local (XAMPP)</option>
     </datalist>
   </label>
@@ -108,7 +109,7 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
     <p class="muted">Dans Omeka S : <b>Utilisateurs → ton compte → Modifier → onglet « Clés d’API » → Nouvelle clé</b>. Copie les deux valeurs ici.</p>
     <div class="grid2">
       <label>key_identity<input id="keyId" name="omk_key_identity" autocomplete="off" spellcheck="false" placeholder="ex. yWknC9…"></label>
-      <label>key_credential<input id="keyCred" name="omk_key_credential" type="text" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="code secret de la clé"></label>
+      <label>key_credential<span style="display:flex;gap:6px"><input id="keyCred" name="omk_key_credential" type="password" autocomplete="new-password" spellcheck="false" placeholder="code secret de la clé" style="flex:1"><button type="button" id="btnShowCred" class="ghost" aria-label="Afficher ou masquer la clé">👁</button></span></label>
     </div>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="remember"> Rester connectée sur cet ordinateur</label>
     <div class="row">
@@ -259,7 +260,10 @@ async function diagnose(){
 async function api(path, { method='GET', params={}, body } = {}){
   const p = new URLSearchParams(params);
   if (S.ident && S.cred){ p.set('key_identity', S.ident); p.set('key_credential', S.cred); }
-  const url = S.api.replace(/\/+$/,'') + '/' + path + (p.toString() ? '?' + p : '');
+  /* relais PHP (proxy.php) : l'adresse de l'API se termine par .php */
+  const url = /\.php$/i.test(S.api)
+    ? S.api + '?path=' + encodeURIComponent(path) + (p.toString() ? '&' + p : '')
+    : S.api.replace(/\/+$/,'') + '/' + path + (p.toString() ? '?' + p : '');
   const opts = { method, headers: body ? {'Content-Type':'application/json'} : {}, body: body ? JSON.stringify(body) : undefined };
   let r;
   try{
@@ -365,6 +369,7 @@ $('btnLogin').onclick = () => {
   connect(i, c, $('remember').checked);
 };
 $('btnPublic').onclick = () => connect('', '', false);
+$('btnShowCred').onclick = () => { const f = $('keyCred'); f.type = f.type === 'password' ? 'text' : 'password'; };
 $('btnLogout').onclick = () => {
   store.clear(); S.ident = S.cred = ''; S.googleUser = null;
   $('whoPic').hidden = true; $('keyCred').value = '';
@@ -606,6 +611,8 @@ async function removeSession(id){
 $('btnDelete').onclick = () => S.editing && S.editing.id && removeSession(S.editing.id);
 
 /* ---------- démarrage : reconnexion automatique ---------- */
+/* sur l'hébergement du relais (pas GitHub ni localhost), on passe par proxy.php */
+if (!/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) && location.protocol !== 'file:') $('apiUrl').value = new URL('proxy.php', location.href).href;
 const savedApi = store.get('api'); if (savedApi) $('apiUrl').value = savedApi;
 const i0 = store.get('ident'), c0 = store.get('cred');
 if (i0 && c0){ $('keyId').value = i0; let persisted = false; try{ persisted = Boolean(localStorage.getItem('ident')); }catch(e){} connect(i0, c0, persisted); }
