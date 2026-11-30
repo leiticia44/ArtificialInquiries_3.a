@@ -142,12 +142,18 @@ Par défaut, la page se connecte à la **base commune** via le relais (`https://
 
 ### Authentification
 
-| Méthode | État | Explication |
+Les quatre modes de connexion fonctionnent. Pour Google, GitHub et CAS, l'identité est vérifiée **côté serveur** par le relais (alwaysdata), qui écrit ensuite dans la base commune avec une clé API gardée sur le serveur : aucune clé à copier pour l'utilisateur.
+
+| Méthode | Comment ça marche | Fichiers |
 |---|---|---|
-| **Locale (clé API Omeka S)** | ✅ fonctionne | `key_identity` + `key_credential`, créées dans Omeka S (Utilisateurs → Modifier → Clés d'API). Sans clé : lecture seule des contenus publics. |
-| **Google** | ✅ identification | Google Identity Services : vérifie le nom et l'e-mail. Il faut un identifiant client Google, avec les origines `https://leiticia44.github.io` et `http://localhost` autorisées. L'écriture dans Omeka demande toujours la clé API. |
-| **GitHub** | ⏳ à venir | GitHub OAuth demande un « secret client » qui ne peut pas être dans une page publique : il faut un petit serveur intermédiaire. |
-| **CAS (université)** | ⏳ à venir | Se fait côté Omeka S, avec un module d'authentification CAS : on se connecte à Omeka avec son compte Paris 8, puis on crée sa clé API. |
+| **Locale (clé API Omeka S)** | `key_identity` + `key_credential` de son compte sur la base commune (Users → Edit → API keys) | `response.html` |
+| **Google** | Google Identity Services ; le jeton Google est vérifié par le relais (`oauth2.googleapis.com/tokeninfo` : audience, émetteur, e-mail vérifié, expiration) | `proxy.php` |
+| **GitHub** | OAuth GitHub : le relais échange le code contre un jeton avec le secret client (gardé sur le serveur) et lit le login (`api.github.com/user`) | `github.php` |
+| **CAS Paris 8** | redirection vers `cas.univ-paris8.fr/cas/login`, puis validation du ticket par le relais (`serviceValidate`) | `cas.php` |
+
+Après une connexion GitHub ou CAS, le relais renvoie un jeton signé (HMAC, valable 8 h) que la page joint à ses requêtes (`auth.php`).
+Les secrets (clé API, secret GitHub) sont dans `config.php`, **uniquement sur le serveur** ; le dépôt contient le modèle `config.exemple.php`.
+Règles de confidentialité (exigées par Google) : [`confidentialite.html`](confidentialite.html).
 
 ### Accès à la base commune : le relais `proxy.php`
 
@@ -175,7 +181,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 Dans Chrome, il faut aussi autoriser « Accès au réseau local » pour la page github.io (Paramètres du site).
 
-## 7. Structure du dépôt
+## 7. Enquête, exercices liés et langues
+
+### Gérer l'enquête
+
+À la connexion (clé API, Google, GitHub ou CAS), la page :
+
+1. **récupère ou crée le participant** (`artinq:Participant`) à partir des paramètres de connexion : `foaf:account` (identifiant du compte) et `foaf:accountServiceHomepage` (`GitHub`, `Google`, `CAS Paris 8` ou `Omeka S`), plus `artinq:pseudo` et `artinq:dateInscription` ;
+2. propose de **choisir une enquête** (`artinq:Enquete`) de ce participant, ou d'en **créer une** (« Enquête faite par … le jj-mm-aaaa », `artinq:hasParticipant`, `artinq:date`, `dcterms:creator`) ; une enquête peut aussi être transmise par un autre exercice avec `?enquete=ID` ;
+3. **affiche les exercices** (`artinq:Exercice`) : ✓ fait si un contenu de l'enquête (`dcterms:isPartOf`) porte sur l'exercice (`artinq:porteSur`), sinon « à faire », avec un lien vers chaque exercice (`artinq:aPourExemple`) qui transmet `?enquete=…&participant=…&lang=…`.
+
+Chaque passation enregistrée est rattachée à l'enquête en cours (`dcterms:isPartOf`) et au participant (`artinq:realiseePar`).
+
+### Exercices liés
+
+L'exercice 3.a est relié (`dcterms:relation`) à :
+
+- **3.b « Rolling the Dice »** : il compare ces impressions avec le vrai historique ;
+- **1 « Draw It Like You See It »** et **10.a « Room for Improvement »**, qui ont déjà créé une relation vers le 3.a.
+
+### Langues
+
+L'interface est disponible en **anglais** (termes du vademecum : *Rough Impressions*, *short exchanges*, *longer conversations*, *extended dialogue*…), en **français** (ma traduction), en **espagnol** et en **arabe** (affichage de droite à gauche). Choix en haut à droite, ou `?lang=en|fr|es|ar`. Les titres des exercices sont affichés dans la langue choisie quand ils ont un `artinq:titre` avec une langue.
+
+## 8. Structure du dépôt
 
 ```
 ArtificialInquiries_3.a/
@@ -183,7 +212,10 @@ ArtificialInquiries_3.a/
 ├── diagram_class.md           ← diagramme de classes (Mermaid)
 ├── impressions-a-chaud.html   ← l'outil
 ├── response.html              ← interface CRUD connectée à Omeka S
-├── proxy.php                  ← relais PHP vers la base commune (CORS)
+├── proxy.php                  ← relais PHP vers la base commune (CORS, Google)
+├── auth.php, github.php, cas.php ← connexions GitHub et CAS (via le relais)
+├── config.exemple.php         ← modèle de configuration du serveur (sans secrets)
+├── confidentialite.html       ← règles de confidentialité
 ├── ex3a_consignes.png         ← consignes papier (p. 16)
 ├── ex3a_formulaire.png        ← formulaire papier (p. 17)
 ├── artificial_inquiries.ttl   ← premier vocabulaire (remplacé par le vocabulaire commun)
