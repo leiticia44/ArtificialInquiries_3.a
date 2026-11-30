@@ -874,6 +874,7 @@ $('btnSave').onclick = async () => {
     await loadList();
     S.editing = null; await openForm(sess['o:id']);
     show(m, t('saved',{id:sess['o:id']}), 'ok');
+    if (!$('surveyCard').hidden) renderExercises().catch(() => {});
   }catch(e){ show(m, e.message, 'err'); }
   finally{ $('btnSave').disabled = !canWrite(); }
 };
@@ -889,6 +890,7 @@ async function removeSession(id){
     await api('items/' + id, { method:'DELETE' });
     if (S.editing && S.editing.id === id) $('formCard').hidden = true;
     await loadList(); show(m, t('deleted',{id}), 'ok');
+    if (!$('surveyCard').hidden) renderExercises().catch(() => {});
   }catch(e){ show(m, e.message, 'err'); }
 }
 $('btnDelete').onclick = () => S.editing && S.editing.id && removeSession(S.editing.id);
