@@ -25,6 +25,33 @@ if (!preg_match('#^[a-z_]+(/[0-9]+)?$#', $path)) {
     exit;
 }
 $params = $_GET; unset($params['path']);
+
+/*
+ * Connexion Google : la page envoie le jeton Google (google_token).
+ * Le relais le vérifie auprès de Google, puis utilise la clé API
+ * gardée sur le serveur (config.php, jamais publiée sur GitHub).
+ */
+if (!empty($params['google_token'])) {
+    $token = $params['google_token'];
+    unset($params['google_token'], $params['key_identity'], $params['key_credential']);
+    $cfg = @include __DIR__ . '/config.php';
+    $g = curl_init('https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($token));
+    curl_setopt_array($g, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+    $info = json_decode((string)curl_exec($g), true);
+    $ok = is_array($cfg) && is_array($info)
+        && ($info['aud'] ?? '') === ($cfg['google_client_id'] ?? '-')
+        && in_array($info['iss'] ?? '', ['accounts.google.com', 'https://accounts.google.com'], true)
+        && ($info['email_verified'] ?? '') === 'true'
+        && (int)($info['exp'] ?? 0) > time();
+    if (!$ok) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['errors' => ['google' => 'Jeton Google refusé ou expiré : reconnecte-toi avec Google.']]);
+        exit;
+    }
+    $params['key_identity']   = $cfg['key_identity'];
+    $params['key_credential'] = $cfg['key_credential'];
+}
 $url = OMEKA_API . $path . ($params ? '?' . http_build_query($params) : '');
 
 $method = $_SERVER['REQUEST_METHOD'];

@@ -119,11 +119,7 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   </div>
 
   <div data-panel="google" class="provider" hidden>
-    <p class="muted">Google vérifie <b>qui tu es</b>. Pour enregistrer dans Omeka, il faut aussi la clé API Omeka (onglet « Omeka (clé API) »).</p>
-    <label>Identifiant client Google (OAuth Client ID)
-      <input id="gClientId" placeholder="xxxxxxxx.apps.googleusercontent.com" spellcheck="false">
-    </label>
-    <div class="row"><button id="btnGoogleInit">Activer la connexion Google</button></div>
+    <p class="muted">Connecte-toi avec ton compte Google : le relais vérifie ton identité auprès de Google, puis t’autorise à <b>créer, modifier et supprimer</b> dans la base commune. Aucune clé API à copier.</p>
     <div id="gButton"></div>
   </div>
 
@@ -237,7 +233,10 @@ const store = { get(k){ try{ return sessionStorage.getItem(k) ?? localStorage.ge
   set(k,v,persist){ try{ (persist?localStorage:sessionStorage).setItem(k,v); }catch(e){} },
   clear(){ try{ ['ident','cred','api'].forEach(k=>{sessionStorage.removeItem(k);localStorage.removeItem(k);}); }catch(e){} } };
 function show(el, text, kind){ el.hidden = !text; el.textContent = text || ''; el.className = 'msg ' + (kind||'info'); }
-const canWrite = () => Boolean(S.ident && S.cred);
+/* identifiant client Google (public, il peut être dans la page) */
+const GOOGLE_CLIENT_ID = '887266222373-qr8npl55sdatuiq95qt9ur9m91rt2s5f.apps.googleusercontent.com';
+const viaRelay = () => /\.php$/i.test(S.api || $('apiUrl').value.trim());
+const canWrite = () => Boolean((S.ident && S.cred) || (S.googleToken && viaRelay()));
 
 /* ---------- Diagnostic quand l'API ne répond pas ---------- */
 async function diagnose(){
@@ -260,6 +259,7 @@ async function diagnose(){
 async function api(path, { method='GET', params={}, body } = {}){
   const p = new URLSearchParams(params);
   if (S.ident && S.cred){ p.set('key_identity', S.ident); p.set('key_credential', S.cred); }
+  else if (S.googleToken && /\.php$/i.test(S.api)) p.set('google_token', S.googleToken);
   /* relais PHP (proxy.php) : l'adresse de l'API se termine par .php */
   const url = /\.php$/i.test(S.api)
     ? S.api + '?path=' + encodeURIComponent(path) + (p.toString() ? '&' + p : '')
@@ -342,16 +342,16 @@ async function connect(ident, cred, persist){
   S.api = $('apiUrl').value.trim(); S.ident = ident; S.cred = cred;
   show(m, 'Connexion à Omeka S…', 'info');
   try{
-    if (canWrite()) await api('items', { params:{ per_page:1 } });
+    if (S.ident && S.cred) await api('items', { params:{ per_page:1 } });
     await loadModel();
     store.set('api', S.api, persist);
-    if (canWrite()){ store.set('ident', ident, persist); store.set('cred', cred, persist); }
+    if (S.ident && S.cred){ store.set('ident', ident, persist); store.set('cred', cred, persist); }
     setWho();
-    show(m, canWrite() ? 'Connectée : tu peux créer, modifier et supprimer.' : 'Lecture seule : tu peux consulter les sessions publiques.', 'ok');
+    show(m, canWrite() ? (S.googleUser && !S.ident ? 'Connectée avec Google (' + S.googleUser.email + ') : tu peux créer, modifier et supprimer.' : 'Connectée : tu peux créer, modifier et supprimer.') : 'Lecture seule : tu peux consulter les sessions publiques.', 'ok');
     $('listCard').hidden = false;
     await loadList();
   }catch(e){
-    S.ident = S.cred = '';
+    S.ident = S.cred = ''; S.googleToken = null; S.googleUser = null; $('whoPic').hidden = true;
     setWho();
     show(m, e.message, 'err');
   }
@@ -371,7 +371,8 @@ $('btnLogin').onclick = () => {
 $('btnPublic').onclick = () => connect('', '', false);
 $('btnShowCred').onclick = () => { const f = $('keyCred'); f.type = f.type === 'password' ? 'text' : 'password'; };
 $('btnLogout').onclick = () => {
-  store.clear(); S.ident = S.cred = ''; S.googleUser = null;
+  store.clear(); S.ident = S.cred = ''; S.googleUser = null; S.googleToken = null;
+  try{ google.accounts.id.disableAutoSelect(); }catch(e){}
   $('whoPic').hidden = true; $('keyCred').value = '';
   setWho(); $('formCard').hidden = true; loadList();
   show($('authMsg'), 'Tu es déconnectée.', 'info');
@@ -383,28 +384,27 @@ document.querySelectorAll('[role=tab]').forEach(b => b.onclick = () => {
   document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab);
 });
 
-/* Google Identity Services : identifie la personne (nom, e-mail) */
-$('gClientId').value = store.get('gClientId') || '';
-$('btnGoogleInit').onclick = () => {
-  const id = $('gClientId').value.trim();
-  if (!id){ show($('authMsg'), 'Colle d’abord ton identifiant client Google.', 'err'); return; }
-  store.set('gClientId', id, true);
+/* Google Identity Services : le jeton Google est vérifié par le relais (proxy.php) */
+function initGoogle(){
+  if (initGoogle.done) return; initGoogle.done = true;
+  if (/^A_REMPLACER/.test(GOOGLE_CLIENT_ID)){ $('gButton').textContent = 'Identifiant client Google non configuré.'; return; }
   const s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
   s.onload = () => {
-    google.accounts.id.initialize({ client_id:id, callback: r => {
+    google.accounts.id.initialize({ client_id:GOOGLE_CLIENT_ID, callback: r => {
       const payload = JSON.parse(decodeURIComponent(escape(atob(r.credential.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))));
-      S.googleUser = payload;
+      if (!viaRelay()){ show($('authMsg'), 'La connexion Google passe par le relais : choisis l’adresse https://leiticia44.alwaysdata.net/proxy.php.', 'err'); return; }
+      S.googleUser = payload; S.googleToken = r.credential;
       $('whoName').textContent = payload.name + ' (' + payload.email + ')';
       if (payload.picture){ $('whoPic').src = payload.picture; $('whoPic').hidden = false; }
-      setWho();
-      show($('authMsg'), 'Identité Google vérifiée. Ajoute ta clé API Omeka pour pouvoir enregistrer.', 'ok');
+      connect('', '', false);
     }});
     google.accounts.id.renderButton($('gButton'), { theme:'outline', size:'large', text:'signin_with', locale:'fr' });
   };
   s.onerror = () => show($('authMsg'), 'Le service Google n’a pas pu être chargé.', 'err');
   document.head.appendChild(s);
-};
+}
+document.querySelector('[data-tab=google]').addEventListener('click', initGoogle);
 
 /* ---------- READ : liste ---------- */
 async function loadList(){
