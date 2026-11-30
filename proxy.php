@@ -26,6 +26,22 @@ if (!preg_match('#^[a-z_]+(/[0-9]+)?$#', $path)) {
 }
 $params = $_GET; unset($params['path']);
 
+/* Connexion GitHub ou CAS : jeton signé par github.php / cas.php */
+if (!empty($params['auth_token'])) {
+    require __DIR__ . '/auth.php';
+    $who = check_token($params['auth_token']);
+    unset($params['auth_token'], $params['key_identity'], $params['key_credential']);
+    if (!$who || !in_array($who['p'], ['github', 'cas'], true)) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['errors' => ['auth' => 'Session GitHub/CAS expirée : reconnecte-toi.']]);
+        exit;
+    }
+    $c = cfg();
+    $params['key_identity']   = $c['key_identity'];
+    $params['key_credential'] = $c['key_credential'];
+}
+
 /*
  * Connexion Google : la page envoie le jeton Google (google_token).
  * Le relais le vérifie auprès de Google, puis utilise la clé API

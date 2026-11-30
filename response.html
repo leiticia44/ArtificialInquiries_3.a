@@ -124,15 +124,13 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   </div>
 
   <div data-panel="github" class="provider" hidden>
-    <p><b>Connexion GitHub : nécessite un petit serveur.</b></p>
-    <p class="muted">GitHub demande un « secret client » qu’on ne peut pas mettre dans une page publique. Il faut un service intermédiaire (par exemple une fonction serverless) qui échange le code GitHub contre un jeton, puis associe le compte GitHub à une clé Omeka.</p>
-    <button disabled>Se connecter avec GitHub (à venir)</button>
+    <p class="muted">Connecte-toi avec ton compte GitHub : le relais vérifie ton compte auprès de GitHub (le secret client reste sur le serveur), puis t’autorise à <b>créer, modifier et supprimer</b>.</p>
+    <button class="primary" id="btnGithub">Se connecter avec GitHub</button>
   </div>
 
   <div data-panel="cas" class="provider" hidden>
-    <p><b>Connexion CAS (compte université) : se fait côté Omeka S.</b></p>
-    <p class="muted">Le CAS de l’université redirige vers un serveur déclaré. On installe un module d’authentification CAS dans Omeka S : les étudiants se connectent alors à Omeka avec leur compte Paris 8, puis récupèrent leur clé API.</p>
-    <button disabled>Se connecter avec le CAS (à venir)</button>
+    <p class="muted">Connecte-toi avec ton compte de l’<b>université Paris 8</b> : le relais valide ton ticket auprès du CAS (cas.univ-paris8.fr), puis t’autorise à <b>créer, modifier et supprimer</b>.</p>
+    <button class="primary" id="btnCas">Se connecter avec le CAS Paris 8</button>
   </div>
 
   <div id="authMsg" class="msg" hidden role="status"></div>
@@ -236,7 +234,7 @@ function show(el, text, kind){ el.hidden = !text; el.textContent = text || ''; e
 /* identifiant client Google (public, il peut être dans la page) */
 const GOOGLE_CLIENT_ID = '887266222373-qr8npl55sdatuiq95qt9ur9m91rt2s5f.apps.googleusercontent.com';
 const viaRelay = () => /\.php$/i.test(S.api || $('apiUrl').value.trim());
-const canWrite = () => Boolean((S.ident && S.cred) || (S.googleToken && viaRelay()));
+const canWrite = () => Boolean((S.ident && S.cred) || ((S.googleToken || S.authToken) && viaRelay()));
 
 /* ---------- Diagnostic quand l'API ne répond pas ---------- */
 async function diagnose(){
@@ -259,6 +257,7 @@ async function diagnose(){
 async function api(path, { method='GET', params={}, body } = {}){
   const p = new URLSearchParams(params);
   if (S.ident && S.cred){ p.set('key_identity', S.ident); p.set('key_credential', S.cred); }
+  else if (S.authToken && /\.php$/i.test(S.api)) p.set('auth_token', S.authToken);
   else if (S.googleToken && /\.php$/i.test(S.api)) p.set('google_token', S.googleToken);
   /* relais PHP (proxy.php) : l'adresse de l'API se termine par .php */
   const url = /\.php$/i.test(S.api)
@@ -347,11 +346,11 @@ async function connect(ident, cred, persist){
     store.set('api', S.api, persist);
     if (S.ident && S.cred){ store.set('ident', ident, persist); store.set('cred', cred, persist); }
     setWho();
-    show(m, canWrite() ? (S.googleUser && !S.ident ? 'Connectée avec Google (' + S.googleUser.email + ') : tu peux créer, modifier et supprimer.' : 'Connectée : tu peux créer, modifier et supprimer.') : 'Lecture seule : tu peux consulter les sessions publiques.', 'ok');
+    show(m, canWrite() ? (S.authUser && !S.ident ? 'Connectée avec ' + S.authProvider + ' (' + S.authUser + ') : tu peux créer, modifier et supprimer.' : S.googleUser && !S.ident ? 'Connectée avec Google (' + S.googleUser.email + ') : tu peux créer, modifier et supprimer.' : 'Connectée : tu peux créer, modifier et supprimer.') : 'Lecture seule : tu peux consulter les sessions publiques.', 'ok');
     $('listCard').hidden = false;
     await loadList();
   }catch(e){
-    S.ident = S.cred = ''; S.googleToken = null; S.googleUser = null; $('whoPic').hidden = true;
+    S.ident = S.cred = ''; S.googleToken = null; S.googleUser = null; S.authToken = S.authUser = null; $('whoPic').hidden = true;
     setWho();
     show(m, e.message, 'err');
   }
@@ -359,8 +358,9 @@ async function connect(ident, cred, persist){
 function setWho(){
   $('whoMode').textContent = canWrite() ? 'lecture + écriture' : 'lecture seule';
   $('whoMode').className = 'pill ' + (canWrite() ? 'on' : 'off');
-  if (!S.googleUser) $('whoName').textContent = canWrite() ? 'Clé API …' + S.ident.slice(-4) : 'Non connectée';
-  $('btnLogout').hidden = !canWrite() && !S.googleUser;
+  if (S.authUser) $('whoName').textContent = S.authUser + ' (' + S.authProvider + ')';
+  else if (!S.googleUser) $('whoName').textContent = canWrite() ? 'Clé API …' + S.ident.slice(-4) : 'Non connectée';
+  $('btnLogout').hidden = !canWrite() && !S.googleUser && !S.authUser;
   $('btnNew').disabled = !canWrite();
 }
 $('btnLogin').onclick = () => {
@@ -371,7 +371,8 @@ $('btnLogin').onclick = () => {
 $('btnPublic').onclick = () => connect('', '', false);
 $('btnShowCred').onclick = () => { const f = $('keyCred'); f.type = f.type === 'password' ? 'text' : 'password'; };
 $('btnLogout').onclick = () => {
-  store.clear(); S.ident = S.cred = ''; S.googleUser = null; S.googleToken = null;
+  store.clear(); S.ident = S.cred = ''; S.googleUser = null; S.googleToken = null; S.authToken = S.authUser = null;
+  try{ sessionStorage.removeItem('auth'); }catch(e){}
   try{ google.accounts.id.disableAutoSelect(); }catch(e){}
   $('whoPic').hidden = true; $('keyCred').value = '';
   setWho(); $('formCard').hidden = true; loadList();
@@ -405,6 +406,26 @@ function initGoogle(){
   document.head.appendChild(s);
 }
 document.querySelector('[data-tab=google]').addEventListener('click', initGoogle);
+
+/* GitHub et CAS : la page part vers le relais, qui revient avec un jeton signé (#auth_token=…) */
+const relayBase = () => { const u = $('apiUrl').value.trim(); return /\.php$/i.test(u) ? u.replace(/[^/]*$/, '') : 'https://leiticia44.alwaysdata.net/'; };
+const goAuth = file => { location.href = relayBase() + file + '?return=' + encodeURIComponent(location.href.split('#')[0]); };
+$('btnGithub').onclick = () => goAuth('github.php');
+$('btnCas').onclick = () => goAuth('cas.php');
+function readAuthReturn(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('auth_error')){ show($('authMsg'), h.get('auth_error'), 'err'); history.replaceState(null, '', location.pathname + location.search); return false; }
+  let a = null;
+  if (h.get('auth_token')) a = { token:h.get('auth_token'), user:h.get('auth_user'), provider:h.get('auth_provider') };
+  else { try{ a = JSON.parse(sessionStorage.getItem('auth') || 'null'); }catch(e){} }
+  if (!a || !a.token) return false;
+  try{ sessionStorage.setItem('auth', JSON.stringify(a)); }catch(e){}
+  history.replaceState(null, '', location.pathname + location.search);
+  S.authToken = a.token; S.authUser = a.user; S.authProvider = a.provider;
+  if (!/\.php$/i.test($('apiUrl').value.trim())) $('apiUrl').value = relayBase() + 'proxy.php';
+  connect('', '', false);
+  return true;
+}
 
 /* ---------- READ : liste ---------- */
 async function loadList(){
@@ -615,7 +636,9 @@ $('btnDelete').onclick = () => S.editing && S.editing.id && removeSession(S.edit
 if (!/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) && location.protocol !== 'file:') $('apiUrl').value = new URL('proxy.php', location.href).href;
 const savedApi = store.get('api'); if (savedApi) $('apiUrl').value = savedApi;
 const i0 = store.get('ident'), c0 = store.get('cred');
-if (i0 && c0){ $('keyId').value = i0; let persisted = false; try{ persisted = Boolean(localStorage.getItem('ident')); }catch(e){} connect(i0, c0, persisted); }
+window.addEventListener('hashchange', () => { if (/auth_/.test(location.hash)) readAuthReturn(); });
+if (readAuthReturn()){ /* connexion GitHub ou CAS */ }
+else if (i0 && c0){ $('keyId').value = i0; let persisted = false; try{ persisted = Boolean(localStorage.getItem('ident')); }catch(e){} connect(i0, c0, persisted); }
 setWho();
 })();
 </script>
