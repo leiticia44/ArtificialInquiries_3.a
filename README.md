@@ -138,7 +138,7 @@ En ligne (GitHub Pages) : **https://leiticia44.github.io/ArtificialInquiries_3.a
 | **Update** | Modification d'une passation et de ses tâches et conversations | `PUT /api/items/{id}` (les tâches et conversations retirées sont supprimées) |
 | **Delete** | Suppression d'une passation, de ses tâches et de ses conversations (participant, LLM et émotions gardés) | `DELETE /api/items/{id}` |
 
-Par défaut, la page se connecte à la **base commune** (`https://humanum-p8.fr/omk_artificialinquiries/api`) ; on peut aussi choisir l'Omeka local (`http://localhost/omekas/api`). Au démarrage, elle lit les identifiants du vocabulaire commun `artinq` et les modèles « Ex3a - … » (`/api/resource_classes`, `/api/properties`, `/api/resource_templates`) : aucun numéro n'est écrit en dur.
+Par défaut, la page se connecte à la **base commune** via le relais (`https://leiticia44.alwaysdata.net/proxy.php`) ; on peut aussi choisir l'Omeka local (`http://localhost/omekas/api`). Au démarrage, elle lit les identifiants du vocabulaire commun `artinq` et les modèles « Ex3a - … » (`/api/resource_classes`, `/api/properties`, `/api/resource_templates`) : aucun numéro n'est écrit en dur.
 
 ### Authentification
 
@@ -148,6 +148,18 @@ Par défaut, la page se connecte à la **base commune** (`https://humanum-p8.fr/
 | **Google** | ✅ identification | Google Identity Services : vérifie le nom et l'e-mail. Il faut un identifiant client Google, avec les origines `https://leiticia44.github.io` et `http://localhost` autorisées. L'écriture dans Omeka demande toujours la clé API. |
 | **GitHub** | ⏳ à venir | GitHub OAuth demande un « secret client » qui ne peut pas être dans une page publique : il faut un petit serveur intermédiaire. |
 | **CAS (université)** | ⏳ à venir | Se fait côté Omeka S, avec un module d'authentification CAS : on se connecte à Omeka avec son compte Paris 8, puis on crée sa clé API. |
+
+### Accès à la base commune : le relais `proxy.php`
+
+Le serveur de la base commune n'envoie pas l'en-tête `Access-Control-Allow-Origin` : un navigateur refuse donc qu'une page github.io l'appelle directement (CORS). La page passe par un **relais PHP** hébergé gratuitement sur alwaysdata :
+
+- adresse : `https://leiticia44.alwaysdata.net/proxy.php` (adresse par défaut de la page) ;
+- `proxy.php?path=items&per_page=1&key_identity=…&key_credential=…` est transmis à `https://humanum-p8.fr/omk_artificialinquiries/api/items?...` ;
+- le relais renvoie la réponse d'Omeka S avec les en-têtes CORS ;
+- seules les routes de l'API sont acceptées (`items`, `items/12`, `resource_classes`…) ;
+- le code est dans [`proxy.php`](proxy.php).
+
+Chacun se connecte avec **sa propre clé API** de la base commune (Users → son compte → Edit → API keys).
 
 ### Autoriser la page à appeler un Omeka local (CORS)
 
@@ -171,6 +183,7 @@ ArtificialInquiries_3.a/
 ├── diagram_class.md           ← diagramme de classes (Mermaid)
 ├── impressions-a-chaud.html   ← l'outil
 ├── response.html              ← interface CRUD connectée à Omeka S
+├── proxy.php                  ← relais PHP vers la base commune (CORS)
 ├── ex3a_consignes.png         ← consignes papier (p. 16)
 ├── ex3a_formulaire.png        ← formulaire papier (p. 17)
 ├── artificial_inquiries.ttl   ← premier vocabulaire (remplacé par le vocabulaire commun)
