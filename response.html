@@ -68,6 +68,17 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
 .empty{text-align:center;padding:32px;color:var(--muted)}
 [hidden]{display:none!important}
 .lang select{width:auto;padding:4px 8px;font-size:.85rem}
+.curex{margin-top:6px;font-size:.95rem}
+.docs{margin-top:4px;font-size:.85rem;color:var(--muted)} .docs a{color:var(--accent)}
+.busy{position:fixed;inset:0;background:rgba(10,12,20,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.busy-box{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:24px 28px;max-width:380px;width:100%;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.spin{width:34px;height:34px;border:4px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.dict{position:relative} .dict textarea{padding-right:46px}
+.mic{position:absolute;right:6px;top:6px;padding:4px 8px;font-size:1rem;line-height:1}
+.mic.on{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.other-emo{max-width:260px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .exlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 .exlist li{border:1px solid var(--rule);border-radius:6px;padding:8px 12px;display:flex;flex-direction:column;gap:2px;font-size:.9rem}
@@ -89,6 +100,14 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
     <span class="eyebrow">Artificial Inquiries · Ex3a · Omeka S</span>
     <h1 data-i18n="h1">Gestion des réponses</h1>
     <p class="muted" data-i18n="subtitle">Créer, lire, modifier et supprimer les sessions « Impressions à chaud » enregistrées dans Omeka S.</p>
+    <p class="curex"><span data-i18n="currentEx">Exercice en cours</span> : <b id="curEx">3.a — Rough Impressions</b> <span class="muted" id="curExMeta">· Bloc 01 Qualifying · p. 16-17</span></p>
+    <nav class="docs" aria-label="Documentation"><span data-i18n="docs">Documentation</span> :
+      <a href="https://github.com/leiticia44/ArtificialInquiries_3.a#readme" target="_blank" rel="noopener" data-i18n="docReadme">mode d’emploi (README)</a> ·
+      <a href="https://hal.science/hal-05327878" target="_blank" rel="noopener" data-i18n="docVademecum">vademecum Artificial Inquiries</a> ·
+      <a href="https://humanum-p8.fr/omk_artificialinquiries/api/vocabularies?prefix=artinq" target="_blank" rel="noopener" data-i18n="docVocab">vocabulaire commun artinq</a> ·
+      <a href="https://omeka.org/s/docs/developer/api/" target="_blank" rel="noopener" data-i18n="docApi">API Omeka S</a> ·
+      <a href="https://humanum-p8.fr/omk_artificialinquiries/ArtificialInquiries/analyse-evaluations/index.html" target="_blank" rel="noopener" data-i18n="docEval">évaluations</a>
+    </nav>
   </div>
   <div class="who">
     <label class="lang"><span class="sr" data-i18n="language">Langue</span>
@@ -104,6 +123,13 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
 </header>
 
 <!-- ============ CONNEXION ============ -->
+<!-- fenêtre d'attente pour les traitements longs -->
+<div id="busy" class="busy" hidden role="alertdialog" aria-modal="true" aria-labelledby="busyMsg">
+  <div class="busy-box"><div class="spin" aria-hidden="true"></div><p id="busyMsg"></p><p class="muted" id="busyStep"></p></div>
+</div>
+<!-- listes communes pour l'autocomplétion (remplies depuis la base) -->
+<datalist id="dlLLM"></datalist><datalist id="dlCat"></datalist><datalist id="dlEmo"></datalist><datalist id="dlProf"></datalist>
+
 <section class="card" id="authCard" aria-labelledby="authTitle">
   <h2 id="authTitle" data-i18n="login">Connexion</h2>
   <label><span data-i18n="apiUrl">Adresse de l’API Omeka S</span>
@@ -195,7 +221,7 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   <div class="grid3">
     <label><span data-i18n="fTitle">Titre de la session *</span><input id="fTitle" data-i18n-ph="fTitlePh" placeholder="Session Ex3a – prénom – date"></label>
     <label><span data-i18n="date">Date</span><input id="fDate" type="date"></label>
-    <label><span data-i18n="llm">LLM principal</span><input id="fLlm" placeholder="ChatGPT, Claude, Le Chat…"></label>
+    <label><span data-i18n="llm">LLM principal</span><input id="fLlm" list="dlLLM" autocomplete="off" placeholder="ChatGPT, Claude, Le Chat…"></label>
   </div>
   <div class="grid3">
     <label><span data-i18n="frequency">Fréquence d’usage</span>
@@ -214,7 +240,7 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   </div>
   <div class="grid2" id="newPart" hidden>
     <label><span data-i18n="pseudo">Pseudo du nouveau participant *</span><input id="fPseudo"></label>
-    <label><span data-i18n="profession">Profession</span><input id="fMetier"></label>
+    <label><span data-i18n="profession">Profession</span><input id="fMetier" list="dlProf" autocomplete="off"></label>
   </div>
 
   <div class="sub">
@@ -241,7 +267,8 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   </div>
 
   <div class="sub">
-    <label><span data-i18n="impressions">Mes impressions</span><textarea id="fImpr" data-i18n-ph="imprPh" placeholder="Ce que je retiens de ces 5 minutes…"></textarea></label>
+    <label><span data-i18n="impressions">Mes impressions</span></label>
+    <div class="dict"><textarea id="fImpr" data-i18n-ph="imprPh" placeholder="Ce que je retiens de ces 5 minutes…"></textarea></div>
   </div>
 
   <div id="formMsg" class="msg" hidden role="status"></div>
@@ -251,6 +278,7 @@ code{font-family:var(--mono);font-size:.85em;background:var(--accent-soft);paddi
   </div>
 </section>
 
+<p id="ownerMsg" class="msg info" hidden></p>
 <footer class="muted" data-i18n-html="footer">Exercice 3.a « Rough Impressions » · vocabulaire commun <code>artinq</code> · modèles « Ex3a – … » · d’après <i>Artificial Inquiries</i> (Alcaras et al., 2025). Dépôt : ArtificialInquiries_3.a.</footer>
 </div>
 
@@ -279,6 +307,7 @@ fr:{h1:'Gestion des réponses',subtitle:'Créer, lire, modifier et supprimer les
  loading:'Chargement…',empty:'Aucune passation pour l’instant. Clique sur « Nouvelle session ».',connecting:'Connexion à Omeka S…',connected:'Connectée : tu peux créer, modifier et supprimer.',connectedWith:'Connectée avec {p} ({u}) : tu peux créer, modifier et supprimer.',readOnlyMsg:'Lecture seule : tu peux consulter les sessions publiques.',
  fillKeys:'Remplis key_identity et key_credential.',loggedOut:'Tu es déconnectée.',needTitle:'Donne un titre à la session.',tasks100:'Les pourcentages des tâches doivent faire 100 % (actuellement {n} %).',parts100:'Les trois types de conversations doivent faire 100 % (actuellement {n} %).',needPseudo:'Donne un pseudo au nouveau participant.',
  saving:'Enregistrement dans Omeka S…',saved:'Passation #{id} enregistrée dans Omeka S.',confirmDel:'Supprimer la passation #{id} avec ses tâches et ses conversations ? Le participant, le LLM et les émotions sont conservés.',deleting:'Suppression…',deleted:'Passation #{id} supprimée.',loadingSession:'Chargement de la session…',session:'Session',
+ currentEx:'Exercice en cours',docs:'Documentation',docReadme:'mode d’emploi (README)',docVademecum:'vademecum Artificial Inquiries',docVocab:'vocabulaire commun artinq',docApi:'API Omeka S',docEval:'évaluations',busyConnect:'Connexion à la base commune…',busyModel:'Lecture du vocabulaire commun',busyLists:'Chargement des listes communes',busyMe:'Vérification du participant',busySurveys:'Chargement des enquêtes',busySave:'Enregistrement dans Omeka S…',busyDelete:'Suppression…',busySurvey:'Création de l’enquête…',busyStep:'Étape {i} / {n} : {s}',otherEmo:'Autre émotion (liste commune)',mic:'Dicter',micOn:'Écoute en cours… clique pour arrêter',micNo:'Dictée vocale non disponible dans ce navigateur (utilise Chrome ou Edge).',micErr:'Dictée interrompue : {e}',notOwner:'Lecture seule : seul le participant qui a créé cette passation peut la modifier ou la supprimer.',mine:'ma passation',verified:'vérifié ✓',partMismatch:'Le participant transmis (#{id}) ne correspond pas à ton compte : il est ignoré.',catNew:'nouvelle catégorie ajoutée à la liste commune',
  feel:{'enthousiasme':'enthousiasme','frustration':'frustration','amusement':'amusement','inquiétude':'inquiétude','surprise':'surprise','doute éthique':'doute éthique'}},
 en:{h1:'Rough Impressions — responses',subtitle:'Create, read, update and delete the “Rough Impressions” sessions stored in Omeka S.',language:'Language',notConnected:'Not signed in',readOnly:'read only',readWrite:'read + write',logout:'Sign out',login:'Sign in',apiUrl:'Omeka S API address',tabKey:'Omeka (API key)',tabCas:'CAS (university)',
  keyHelp:'In Omeka S: <b>Users → your account → Edit → “API keys” tab → New key</b>. Paste both values here.',credPh:'secret key code',remember:'Stay signed in on this computer',connect:'Sign in',readOnlyBtn:'Continue read-only',
@@ -298,6 +327,7 @@ en:{h1:'Rough Impressions — responses',subtitle:'Create, read, update and dele
  loading:'Loading…',empty:'No session yet. Click “New session”.',connecting:'Connecting to Omeka S…',connected:'Signed in: you can create, update and delete.',connectedWith:'Signed in with {p} ({u}): you can create, update and delete.',readOnlyMsg:'Read only: you can browse public sessions.',
  fillKeys:'Fill in key_identity and key_credential.',loggedOut:'You are signed out.',needTitle:'Give the session a title.',tasks100:'Task percentages must add up to 100 % (currently {n} %).',parts100:'The three kinds of interactions must add up to 100 % (currently {n} %).',needPseudo:'Give the new participant a nickname.',
  saving:'Saving to Omeka S…',saved:'Session #{id} saved to Omeka S.',confirmDel:'Delete session #{id} with its tasks and conversations? The participant, LLM and emotions are kept.',deleting:'Deleting…',deleted:'Session #{id} deleted.',loadingSession:'Loading the session…',session:'Session',
+ currentEx:'Current exercise',docs:'Documentation',docReadme:'user guide (README)',docVademecum:'Artificial Inquiries vademecum',docVocab:'shared artinq vocabulary',docApi:'Omeka S API',docEval:'evaluations',busyConnect:'Connecting to the shared database…',busyModel:'Reading the shared vocabulary',busyLists:'Loading the shared lists',busyMe:'Checking the participant',busySurveys:'Loading inquiries',busySave:'Saving to Omeka S…',busyDelete:'Deleting…',busySurvey:'Creating the inquiry…',busyStep:'Step {i} / {n}: {s}',otherEmo:'Other emotion (shared list)',mic:'Dictate',micOn:'Listening… click to stop',micNo:'Voice dictation is not available in this browser (use Chrome or Edge).',micErr:'Dictation stopped: {e}',notOwner:'Read only: only the participant who created this session can edit or delete it.',mine:'my session',verified:'verified ✓',partMismatch:'The participant passed in (#{id}) does not match your account: ignored.',catNew:'new category added to the shared list',
  feel:{'enthousiasme':'enthusiasm','frustration':'frustration','amusement':'amusement','inquiétude':'worry','surprise':'surprise','doute éthique':'ethical doubt'}},
 es:{h1:'Gestión de respuestas',subtitle:'Crear, leer, modificar y eliminar las sesiones «Impresiones en caliente» guardadas en Omeka S.',language:'Idioma',notConnected:'Sin conexión',readOnly:'solo lectura',readWrite:'lectura + escritura',logout:'Cerrar sesión',login:'Conexión',apiUrl:'Dirección de la API de Omeka S',tabKey:'Omeka (clave API)',tabCas:'CAS (universidad)',
  keyHelp:'En Omeka S: <b>Usuarios → tu cuenta → Editar → pestaña «Claves de API» → Nueva clave</b>. Copia aquí los dos valores.',credPh:'código secreto de la clave',remember:'Mantener la sesión en este ordenador',connect:'Conectarse',readOnlyBtn:'Continuar en solo lectura',
@@ -316,6 +346,7 @@ es:{h1:'Gestión de respuestas',subtitle:'Crear, leer, modificar y eliminar las 
  loading:'Cargando…',empty:'Todavía no hay sesiones. Haz clic en «Nueva sesión».',connecting:'Conectando con Omeka S…',connected:'Conectada: puedes crear, modificar y eliminar.',connectedWith:'Conectada con {p} ({u}): puedes crear, modificar y eliminar.',readOnlyMsg:'Solo lectura.',
  fillKeys:'Rellena key_identity y key_credential.',loggedOut:'Sesión cerrada.',needTitle:'Da un título a la sesión.',tasks100:'Los porcentajes de las tareas deben sumar 100 % (ahora {n} %).',parts100:'Los tres tipos de intercambios deben sumar 100 % (ahora {n} %).',needPseudo:'Da un seudónimo al nuevo participante.',
  saving:'Guardando en Omeka S…',saved:'Sesión #{id} guardada en Omeka S.',confirmDel:'¿Eliminar la sesión #{id} con sus tareas y conversaciones?',deleting:'Eliminando…',deleted:'Sesión #{id} eliminada.',loadingSession:'Cargando la sesión…',session:'Sesión',
+ currentEx:'Ejercicio en curso',docs:'Documentación',docReadme:'guía (README)',docVademecum:'vademécum Artificial Inquiries',docVocab:'vocabulario común artinq',docApi:'API de Omeka S',docEval:'evaluaciones',busyConnect:'Conectando con la base común…',busyModel:'Lectura del vocabulario común',busyLists:'Carga de las listas comunes',busyMe:'Verificación del participante',busySurveys:'Carga de las encuestas',busySave:'Guardando en Omeka S…',busyDelete:'Eliminando…',busySurvey:'Creando la encuesta…',busyStep:'Paso {i} / {n}: {s}',otherEmo:'Otra emoción (lista común)',mic:'Dictar',micOn:'Escuchando… haz clic para parar',micNo:'Dictado no disponible en este navegador (usa Chrome o Edge).',micErr:'Dictado interrumpido: {e}',notOwner:'Solo lectura: solo el participante que creó esta sesión puede modificarla o eliminarla.',mine:'mi sesión',verified:'verificado ✓',partMismatch:'El participante transmitido (#{id}) no corresponde a tu cuenta: se ignora.',catNew:'nueva categoría añadida a la lista común',
  feel:{'enthousiasme':'entusiasmo','frustration':'frustración','amusement':'diversión','inquiétude':'inquietud','surprise':'sorpresa','doute éthique':'duda ética'}},
 ar:{h1:'إدارة الإجابات',subtitle:'إنشاء جلسات «الانطباعات الأولى» المحفوظة في Omeka S وقراءتها وتعديلها وحذفها.',language:'اللغة',notConnected:'غير متصلة',readOnly:'قراءة فقط',readWrite:'قراءة وكتابة',logout:'تسجيل الخروج',login:'تسجيل الدخول',apiUrl:'عنوان واجهة Omeka S',tabKey:'Omeka (مفتاح API)',tabCas:'CAS (الجامعة)',
  keyHelp:'في Omeka S: <b>المستخدمون ← حسابك ← تعديل ← «مفاتيح API» ← مفتاح جديد</b>. انسخ القيمتين هنا.',credPh:'الرمز السري للمفتاح',remember:'البقاء متصلة على هذا الحاسوب',connect:'دخول',readOnlyBtn:'المتابعة للقراءة فقط',
@@ -334,13 +365,21 @@ ar:{h1:'إدارة الإجابات',subtitle:'إنشاء جلسات «الان�
  loading:'جارٍ التحميل…',empty:'لا توجد جلسات بعد. انقري على «جلسة جديدة».',connecting:'جارٍ الاتصال بـ Omeka S…',connected:'متصلة: يمكنك الإنشاء والتعديل والحذف.',connectedWith:'متصلة عبر {p} ({u}): يمكنك الإنشاء والتعديل والحذف.',readOnlyMsg:'قراءة فقط.',
  fillKeys:'املئي key_identity و key_credential.',loggedOut:'تم تسجيل الخروج.',needTitle:'أعطي الجلسة عنوانًا.',tasks100:'يجب أن يكون مجموع نسب المهام 100 % (حاليًا {n} %).',parts100:'يجب أن يكون مجموع أنواع التبادلات 100 % (حاليًا {n} %).',needPseudo:'أعطي المشارك الجديد اسمًا.',
  saving:'جارٍ الحفظ…',saved:'تم حفظ الجلسة #{id}.',confirmDel:'حذف الجلسة #{id} مع مهامها ومحادثاتها؟',deleting:'جارٍ الحذف…',deleted:'تم حذف الجلسة #{id}.',loadingSession:'جارٍ تحميل الجلسة…',session:'جلسة',
+ currentEx:'التمرين الحالي',docs:'التوثيق',docReadme:'دليل الاستخدام (README)',docVademecum:'دليل Artificial Inquiries',docVocab:'المعجم المشترك artinq',docApi:'واجهة Omeka S',docEval:'التقييمات',busyConnect:'جارٍ الاتصال بالقاعدة المشتركة…',busyModel:'قراءة المعجم المشترك',busyLists:'تحميل القوائم المشتركة',busyMe:'التحقق من المشارك',busySurveys:'تحميل الاستبيانات',busySave:'جارٍ الحفظ في Omeka S…',busyDelete:'جارٍ الحذف…',busySurvey:'جارٍ إنشاء الاستبيان…',busyStep:'الخطوة {i} / {n}: {s}',otherEmo:'مشاعر أخرى (القائمة المشتركة)',mic:'إملاء',micOn:'جارٍ الاستماع… انقري للإيقاف',micNo:'الإملاء الصوتي غير متاح في هذا المتصفح (استخدمي Chrome أو Edge).',micErr:'توقف الإملاء: {e}',notOwner:'قراءة فقط: يمكن للمشارك الذي أنشأ هذه الجلسة فقط تعديلها أو حذفها.',mine:'جلستي',verified:'تم التحقق ✓',partMismatch:'المشارك المرسَل (#{id}) لا يطابق حسابك: تم تجاهله.',catNew:'تمت إضافة فئة جديدة إلى القائمة المشتركة',
  feel:{'enthousiasme':'حماس','frustration':'إحباط','amusement':'تسلية','inquiétude':'قلق','surprise':'مفاجأة','doute éthique':'شك أخلاقي'}}
 };
 let LANG = (() => { try{ const q = new URLSearchParams(location.search).get('lang'); return q || localStorage.getItem('lang') || ((navigator.language||'fr').slice(0,2)); }catch(e){ return 'fr'; } })();
 if (!I18N[LANG]) LANG = 'fr';
 const t = (k, v = {}) => String((I18N[LANG][k] ?? I18N.fr[k] ?? k)).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const tf = f => (I18N[LANG].feel || {})[f] || f;
+function updateCurEx(){
+  const tt = (S.exItem && S.exItem['artinq:titre']) || [];
+  const v = tt.find(x => x['@language'] === LANG);
+  $('curEx').textContent = '3.a — ' + (v ? v['@value'] : (EXNAME[LANG] || EXNAME.en));
+  $('curExMeta').textContent = '· ' + (EXMETA[LANG] || EXMETA.en);
+}
 function applyLang(){
+  updateCurEx();
   document.documentElement.lang = LANG;
   document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
@@ -353,6 +392,8 @@ function applyLang(){
 const CLASSES = ['Participant','Passation','Tache','ConversationMarquante','Emotion','LLM','Exercice'];
 const TPL = { Participant:'Ex3a - Participant', Passation:'Ex3a - Passation', Tache:'Ex3a - Tâche', ConversationMarquante:'Ex3a - Conversation marquante' };
 const EXERCICE = /\b3\.?a\b/i;   // item « Exercice 3.a » de la classe artinq:Exercice
+const EXNAME = { fr:'Impressions à chaud', en:'Rough Impressions', es:'Impresiones en caliente', ar:'الانطباعات الأولى' };
+const EXMETA = { fr:'Bloc 01 · Qualifier · vademecum p. 16-17', en:'Block 01 · Qualifying · vademecum pp. 16-17', es:'Bloque 01 · Calificar · vademécum p. 16-17', ar:'الكتلة 01 · التأهيل · ص 16-17' };
 const S = { api:'', ident:'', cred:'', ids:{cls:{},prop:{},tpl:{},exercice:null}, participants:[], sessions:[], editing:null, me:null, survey:null, surveys:[] };
 const URLQ = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
@@ -361,6 +402,16 @@ const store = { get(k){ try{ return sessionStorage.getItem(k) ?? localStorage.ge
   set(k,v,persist){ try{ (persist?localStorage:sessionStorage).setItem(k,v); }catch(e){} },
   clear(){ try{ ['ident','cred','api'].forEach(k=>{sessionStorage.removeItem(k);localStorage.removeItem(k);}); }catch(e){} } };
 function show(el, text, kind){ el.hidden = !text; el.textContent = text || ''; el.className = 'msg ' + (kind||'info'); }
+/* fenêtre d'attente pour les traitements longs (affichée après 300 ms pour éviter les clignotements) */
+const busy = {
+  depth:0, timer:null, n:0, i:0,
+  on(msg, steps = 0){ this.depth++; this.n = steps; this.i = 0; $('busyMsg').textContent = msg; $('busyStep').textContent = '';
+    clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.depth) $('busy').hidden = false; }, 300); },
+  step(label){ this.i++; $('busyStep').textContent = this.n ? t('busyStep', { i:Math.min(this.i, this.n), n:this.n, s:label }) : label; },
+  off(){ this.depth = Math.max(0, this.depth - 1); if (!this.depth){ clearTimeout(this.timer); $('busy').hidden = true; } }
+};
+/* texte normalisé pour comparer les listes communes (casse, accents, espaces) */
+const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /* identifiant client Google (public, il peut être dans la page) */
 const GOOGLE_CLIENT_ID = '887266222373-qr8npl55sdatuiq95qt9ur9m91rt2s5f.apps.googleusercontent.com';
 const viaRelay = () => /\.php$/i.test(S.api || $('apiUrl').value.trim());
@@ -437,16 +488,36 @@ async function loadModel(){
   }
   const ex = await api('items', { params:{ resource_class_id:S.ids.cls.Exercice, per_page:200 } });
   const e = ex.find(i => EXERCICE.test(i['o:title'] || ''));
-  if (e) S.ids.exercice = e['o:id'];
+  if (e){ S.ids.exercice = e['o:id']; S.exItem = e; updateCurEx(); }
 }
 
-/* retrouve un contenu par son titre (Émotion, LLM) ou le crée */
+/* ---------- listes communes à tous les exercices (LLM, catégories de tâches, émotions) ---------- */
+/* ce sont les classes communes du vocabulaire artinq, sans filtre de modèle : tous les exercices partagent les mêmes contenus */
+const LISTS = { LLM:'dlLLM', CategorieTache:'dlCat', Emotion:'dlEmo' };
+S.lists = { LLM:[], CategorieTache:[], Emotion:[] };
+const listTitle = i => (i['o:title'] || val(i, 'artinq:nom') || '').trim();
+function fillDatalist(cls){
+  const seen = new Map();
+  S.lists[cls].forEach(i => { const v = listTitle(i); if (v && !seen.has(norm(v))) seen.set(norm(v), v); });
+  if (cls === 'Emotion') FEELS.forEach(f => seen.delete(norm(f)));   // déjà proposées en cases à cocher
+  $(LISTS[cls]).innerHTML = [...seen.values()].sort((a, b) => a.localeCompare(b, LANG)).map(v => `<option value="${esc(v)}">`).join('');
+}
+async function loadLists(){
+  for (const cls of Object.keys(LISTS)){
+    if (!S.ids.cls[cls]) continue;
+    S.lists[cls] = await api('items', { params:{ resource_class_id:S.ids.cls[cls], per_page:1000 } });
+    fillDatalist(cls);
+  }
+}
+/* retrouve un contenu de la liste commune par son titre (sans tenir compte de la casse ni des accents) ou le crée */
 async function findOrCreate(cls, title){
-  title = String(title || '').trim(); if (!title) return null;
-  const list = await api('items', { params:{ resource_class_id:S.ids.cls[cls], per_page:500 } });
-  const hit = list.find(i => (i['o:title'] || '').trim().toLowerCase() === title.toLowerCase());
-  if (hit) return hit['o:id'];
+  title = String(title || '').trim(); if (!title || !S.ids.cls[cls]) return null;
+  /* on relit la liste juste avant : un autre exercice a pu ajouter la même valeur entre-temps */
+  S.lists[cls] = await api('items', { params:{ resource_class_id:S.ids.cls[cls], per_page:1000 } });
+  const hits = S.lists[cls].filter(i => norm(listTitle(i)) === norm(title)).sort((a, b) => a['o:id'] - b['o:id']);
+  if (hits.length) return hits[0]['o:id'];
   const r = await saveItem(null, body(cls, { 'dcterms:title':lit('dcterms:title', title) }));
+  S.lists[cls].push(r); fillDatalist(cls);
   return r['o:id'];
 }
 
@@ -455,6 +526,9 @@ const lit = (term, val) => (val === '' || val == null) ? [] : [{ type:'literal',
 const lits = (term, vals) => vals.filter(Boolean).map(v => ({ type:'literal', property_id:S.ids.prop[term], '@value':String(v) }));
 const res = (term, ids) => ids.filter(Boolean).map(id => ({ type:'resource', property_id:S.ids.prop[term], value_resource_id:Number(id) }));
 function body(cls, fields){
+  /* chaque contenu garde son créateur (dcterms:creator) : sert à réserver modification et suppression au participant */
+  const who = identity();
+  if (who && S.ids.prop['dcterms:creator'] && !('dcterms:creator' in fields)) fields = { ...fields, 'dcterms:creator':lit('dcterms:creator', who.creator) };
   const b = { 'o:resource_class':{ 'o:id':S.ids.cls[cls] }, 'o:is_public':true };
   if (S.ids.tpl[cls]) b['o:resource_template'] = { 'o:id':S.ids.tpl[cls] };
   for (const [term, vals] of Object.entries(fields)) if (vals.length) b[term] = vals;
@@ -470,21 +544,27 @@ async function connect(ident, cred, persist){
   const m = $('authMsg');
   S.api = $('apiUrl').value.trim(); S.ident = ident; S.cred = cred;
   show(m, t('connecting'), 'info');
+  busy.on(t('busyConnect'), 4);
   try{
     if (S.ident && S.cred) await api('items', { params:{ per_page:1 } });
+    busy.step(t('busyModel'));
     await loadModel();
+    busy.step(t('busyLists'));
+    await loadLists();
     store.set('api', S.api, persist);
     if (S.ident && S.cred){ store.set('ident', ident, persist); store.set('cred', cred, persist); }
     setWho();
     show(m, canWrite() ? (S.authUser && !S.ident ? t('connectedWith',{p:S.authProvider,u:S.authUser}) : S.googleUser && !S.ident ? t('connectedWith',{p:'Google',u:S.googleUser.email}) : t('connected')) : t('readOnlyMsg'), 'ok');
     $('listCard').hidden = false;
+    busy.step(t('busyMe'));
     if (canWrite()) await initSurvey(); else $('surveyCard').hidden = true;
+    busy.step(t('loading'));
     await loadList();
   }catch(e){
     S.ident = S.cred = ''; S.googleToken = null; S.googleUser = null; S.authToken = S.authUser = null; $('whoPic').hidden = true;
     setWho();
     show(m, e.message, 'err');
-  }
+  }finally{ busy.off(); }
 }
 function setWho(){
   $('whoMode').textContent = canWrite() ? t('readWrite') : t('readOnly');
@@ -573,18 +653,29 @@ function identity(){
 const propFilter = (term, type, text) => ({ 'property[0][property]':S.ids.prop[term], 'property[0][type]':type, 'property[0][text]':String(text) });
 const todayFr = () => new Date().toLocaleDateString('fr-FR').replace(/\//g, '-');
 
-/* récupère ou crée le participant (foaf:account + foaf:accountServiceHomepage) */
+/* récupère ou crée le participant (foaf:account + foaf:accountServiceHomepage), puis vérifie qu'il existe bien */
+const isMe = (p, id) => String(val(p, 'foaf:account')).trim() === String(id.account) && norm(val(p, 'foaf:accountServiceHomepage')) === norm(id.service);
 async function findOrCreateMe(){
   const id = identity(); if (!id) return null;
-  const found = await api('items', { params:{ resource_class_id:S.ids.cls.Participant, per_page:50, ...propFilter('foaf:account', 'eq', id.account) } });
-  const hit = found.find(p => (val(p, 'foaf:accountServiceHomepage') || '').toLowerCase() === id.service.toLowerCase());
-  if (hit) return hit;
-  return saveItem(null, body('Participant', {
+  let hits = [];
+  try{
+    const found = await api('items', { params:{ resource_class_id:S.ids.cls.Participant, per_page:100, ...propFilter('foaf:account', 'eq', id.account) } });
+    hits = found.filter(p => isMe(p, id));
+  }catch(e){}
+  if (!hits.length){   /* si le filtre par propriété ne répond pas, on parcourt toute la liste */
+    const all = await api('items', { params:{ resource_class_id:S.ids.cls.Participant, per_page:1000 } });
+    hits = all.filter(p => isMe(p, id));
+  }
+  /* en cas de doublons, on garde toujours le plus ancien : l'identifiant reste stable */
+  if (hits.length) return hits.sort((a, b) => a['o:id'] - b['o:id'])[0];
+  const created = await saveItem(null, body('Participant', {
     'dcterms:title':lit('dcterms:title', id.account + ' - ' + id.service),
     'foaf:account':lit('foaf:account', id.account), 'foaf:accountServiceHomepage':lit('foaf:accountServiceHomepage', id.service),
-    'artinq:pseudo':lit('artinq:pseudo', id.pseudo), 'artinq:dateInscription':lit('artinq:dateInscription', new Date().toISOString().slice(0, 10)),
-    'dcterms:creator':lit('dcterms:creator', id.creator)
+    'artinq:pseudo':lit('artinq:pseudo', id.pseudo), 'artinq:dateInscription':lit('artinq:dateInscription', new Date().toISOString().slice(0, 10))
   }));
+  const check = await api('items/' + created['o:id']);
+  if (!check || !isMe(check, id)) throw new Error('Participant #' + created['o:id'] + ' : ' + (LANG === 'fr' ? 'création non confirmée par la base.' : 'creation not confirmed by the database.'));
+  return check;
 }
 
 async function initSurvey(){
@@ -593,8 +684,12 @@ async function initSurvey(){
   card.hidden = false; show(m, t('loading'), 'info');
   try{
     const me = await findOrCreateMe();
-    S.me = me['o:id'];
-    $('svPart').textContent = me['o:title'] + ' (#' + S.me + ')';
+    S.me = me['o:id']; S.meItem = me;
+    $('svPart').textContent = me['o:title'] + ' (#' + S.me + ') · ' + t('verified');
+    /* participant transmis par un autre exercice : on vérifie qu'il s'agit bien de la même personne */
+    const fromPart = +URLQ.get('participant');
+    if (fromPart && fromPart !== S.me) show($('svMsg'), t('partMismatch', { id:fromPart }), 'info');
+    busy.step(t('busySurveys'));
     S.surveys = await api('items', { params:{ resource_class_id:S.ids.cls.Enquete, per_page:100, sort_by:'created', sort_order:'desc', ...propFilter('artinq:hasParticipant', 'res', S.me) } });
     /* enquête transmise par un autre exercice : ?enquete=ID */
     const fromUrl = +URLQ.get('enquete');
@@ -604,7 +699,7 @@ async function initSurvey(){
     let saved = null; try{ saved = +localStorage.getItem('enquete-' + S.me); }catch(e){}
     S.survey = [fromUrl, saved].find(x => x && S.surveys.some(e => e['o:id'] === x)) || (S.surveys[0] && S.surveys[0]['o:id']) || null;
     renderSurveys();
-    show(m, '');
+    if (!(fromPart && fromPart !== S.me)) show(m, '');
     await renderExercises();
   }catch(e){ show(m, e.message, 'err'); }
 }
@@ -616,10 +711,12 @@ function renderSurveys(){
 $('svSelect').onchange = async () => {
   S.survey = +$('svSelect').value || null;
   try{ localStorage.setItem('enquete-' + S.me, S.survey); }catch(e){}
-  await renderExercises(); await loadList();
+  busy.on(t('loading'));
+  try{ await renderExercises(); await loadList(); }catch(e){ show($('svMsg'), e.message, 'err'); }finally{ busy.off(); }
 };
 $('btnNewSurvey').onclick = async () => {
   const id = identity(), m = $('svMsg');
+  busy.on(t('busySurvey'));
   try{
     const e = await saveItem(null, body('Enquete', {
       'dcterms:title':lit('dcterms:title', I18N.fr.surveyBy.replace('{p}', id.pseudo).replace('{d}', todayFr())),
@@ -631,7 +728,7 @@ $('btnNewSurvey').onclick = async () => {
     try{ localStorage.setItem('enquete-' + S.me, S.survey); }catch(er){}
     renderSurveys(); show(m, t('surveyCreated', { id:S.survey }), 'ok');
     await renderExercises(); await loadList();
-  }catch(e){ show(m, e.message, 'err'); }
+  }catch(e){ show(m, e.message, 'err'); }finally{ busy.off(); }
 };
 
 /* titre de l'exercice dans la langue choisie (artinq:titre avec @language), sinon son titre Omeka */
@@ -643,8 +740,9 @@ function exTitle(ex){
 async function renderExercises(){
   const box = $('svExercises');
   const exs = await api('items', { params:{ resource_class_id:S.ids.cls.Exercice, per_page:100 } });
-  const num = x => (x['o:title'] || '').replace(/^\D+/, '');
-  exs.sort((a, b) => num(a).localeCompare(num(b), 'fr', { numeric:true }));
+  /* ordre : numéro puis lettre (1, 2.a, 2.b, 3.a … 10.a, 11, 12, 13), et non l'ordre alphabétique où 13 passe avant 2.a */
+  const exKey = x => { const m = String(val(x, 'artinq:numero') || x['o:title'] || '').match(/(\d+)\s*\.?\s*([a-z]?)/i); return m ? [parseInt(m[1], 10), m[2].toLowerCase()] : [9999, '']; };
+  exs.sort((a, b) => { const x = exKey(a), y = exKey(b); return x[0] - y[0] || x[1].localeCompare(y[1]); });
   const done = new Map();
   if (S.survey){
     const parts = await api('items', { params:{ per_page:500, ...propFilter('dcterms:isPartOf', 'res', S.survey) } });
@@ -668,22 +766,34 @@ async function renderExercises(){
 $('lang').value = LANG;
 $('lang').onchange = () => {
   LANG = $('lang').value;
+  stopMic();
+  document.querySelectorAll('.mic').forEach(b => b.title = b.ariaLabel = SR ? t('mic') : t('micNo'));
+  Object.keys(LISTS).forEach(fillDatalist);
   try{ localStorage.setItem('lang', LANG); }catch(e){}
   applyLang(); setWho();
   /* les lignes du formulaire sont reconstruites en gardant leurs valeurs */
   if (!$('formCard').hidden){
     const tasks = [...$('tasks').children].map(d => ({ id:+d.dataset.id || null, name:d.querySelector('.tName').value, pct:+d.querySelector('.tPct').value || 0 }));
-    const convs = [...$('convs').children].map(d => ({ id:+d.dataset.id || null, title:d.querySelector('.cTitle').value, rang:d.querySelector('.cRang').value, desc:d.querySelector('.cDesc').value, feel:[...d.querySelectorAll('.feel input:checked')].map(i => i.value) }));
+    const convs = [...$('convs').children].map(d => ({ id:+d.dataset.id || null, title:d.querySelector('.cTitle').value, rang:d.querySelector('.cRang').value, desc:d.querySelector('.cDesc').value, feel:[...d.querySelectorAll('.feel input:checked')].map(i => i.value), other:d.querySelector('.cOther').value }));
     const sel = $('fPart').value;
     $('tasks').innerHTML = ''; $('convs').innerHTML = '';
     tasks.forEach(taskRow); convs.forEach(convRow); partOptions(+sel || null); if (sel === 'new') { $('fPart').value = 'new'; $('newPart').hidden = false; }
-    totals();
+    totals(); applyEditable();
     if (S.editing) $('formTitle').textContent = S.editing.id ? t('session') + ' #' + S.editing.id : t('newSession');
   }
   if (!$('listCard').hidden) loadList();
   if (!$('surveyCard').hidden){ renderSurveys(); renderExercises(); }
 };
 applyLang();
+
+/* ---------- droits : modifier / supprimer seulement ses propres passations ---------- */
+function isOwner(it){
+  const who = identity(); if (!who) return false;
+  const creators = vals(it, 'dcterms:creator');
+  if (creators.length) return creators.includes(who.creator);
+  /* contenu ancien sans créateur : clé API (Omeka vérifie lui-même les droits) ou passation réalisée par ce participant */
+  return Boolean(S.ident) || Boolean(S.me && refs(it, 'artinq:realiseePar').includes(S.me));
+}
 
 /* ---------- READ : liste ---------- */
 async function loadList(){
@@ -701,6 +811,8 @@ async function loadList(){
     let sessions = all.filter(it => S.ids.tpl.Passation || !S.ids.exercice || refs(it,'artinq:porteSur').includes(S.ids.exercice));
     if ($('onlySurvey').checked && S.survey) sessions = sessions.filter(it => refs(it,'dcterms:isPartOf').includes(S.survey));
     S.sessions = sessions; S.participants = parts;
+    const profs = new Map(); parts.forEach(p => vals(p, 'artinq:profession').forEach(v => profs.set(norm(v), v)));
+    $('dlProf').innerHTML = [...profs.values()].map(v => `<option value="${esc(v)}">`).join('');
     show(m, '');
     if (!sessions.length){ box.innerHTML = '<p class="empty">' + esc(t('empty')) + '</p>'; return; }
     box.innerHTML = sessions.map(it => {
@@ -708,8 +820,9 @@ async function loadList(){
       const p = parts.find(x => x['o:id'] === pid);
       const pName = p ? p['o:title'] : ((it['artinq:realiseePar'] || [])[0] || {}).display_title;
       const c = +val(it,'artinq:partEchangesCourts') || 0, l = +val(it,'artinq:partConversationsLongues') || 0, e = +val(it,'artinq:partDialoguesEtendus') || 0;
+      const own = canWrite() && isOwner(it);
       return `<article class="s-card">
-        <span class="eyebrow">#${it['o:id']} · ${esc(val(it,'artinq:date') || t('noDate'))}</span>
+        <span class="eyebrow">#${it['o:id']} · ${esc(val(it,'artinq:date') || t('noDate'))}${own ? ' · <span class="pill on">' + esc(t('mine')) + '</span>' : ''}</span>
         <h3>${esc(it['o:title'] || val(it,'dcterms:title') || t('noTitle'))}</h3>
         <dl class="kv">
           <dt>${esc(t('participant'))}</dt><dd>${esc(pName || '—')}</dd>
@@ -720,8 +833,8 @@ async function loadList(){
         </dl>
         <div class="bar" title="courts ${c} % · longs ${l} % · étendus ${e} %"><i style="width:${c}%;background:var(--c1)"></i><i style="width:${l}%;background:var(--c2)"></i><i style="width:${e}%;background:var(--c3)"></i></div>
         <div class="row">
-          <button data-open="${it['o:id']}">${esc(canWrite() ? t('openEdit') : t('view'))}</button>
-          <button class="danger" data-del="${it['o:id']}" ${canWrite() ? '' : 'disabled'}>${esc(t('del'))}</button>
+          <button data-open="${it['o:id']}">${esc(own ? t('openEdit') : t('view'))}</button>
+          ${own ? `<button class="danger" data-del="${it['o:id']}">${esc(t('del'))}</button>` : ''}
         </div>
       </article>`;
     }).join('');
@@ -736,8 +849,48 @@ $('sessions').addEventListener('click', e => {
   if (d) removeSession(+d.dataset.del);
 });
 
+/* ---------- dictée vocale (Web Speech API : Chrome, Edge, Safari) pour les champs de texte libre ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const SRLANG = { fr:'fr-FR', en:'en-US', es:'es-ES', ar:'ar-SA' };
+let rec = null, recBtn = null;
+function stopMic(){
+  if (rec){ rec.onend = null; try{ rec.stop(); }catch(e){} rec = null; }
+  if (recBtn){ recBtn.classList.remove('on'); recBtn.title = recBtn.ariaLabel = t('mic'); recBtn = null; }
+}
+function addMic(ta){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'ghost mic'; b.textContent = '🎤';
+  b.title = b.ariaLabel = SR ? t('mic') : t('micNo');
+  b.onclick = () => {
+    if (!SR){ show($('formMsg'), t('micNo'), 'err'); return; }
+    if (rec && recBtn === b){ stopMic(); return; }
+    stopMic();
+    const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+    let finals = '';
+    rec = new SR(); rec.lang = SRLANG[LANG] || 'fr-FR'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        if (e.results[i].isFinal) finals += e.results[i][0].transcript + ' '; else interim += e.results[i][0].transcript;
+      }
+      ta.value = base + finals + interim;
+    };
+    rec.onerror = e => { if (e.error !== 'no-speech') show($('formMsg'), t('micErr', { e:e.error }), 'err'); stopMic(); };
+    rec.onend = () => stopMic();
+    try{ rec.start(); recBtn = b; b.classList.add('on'); b.title = b.ariaLabel = t('micOn'); }catch(e){ show($('formMsg'), t('micErr', { e:e.message }), 'err'); rec = null; }
+  };
+  ta.parentElement.appendChild(b);
+}
+addMic($('fImpr'));
+
 /* ---------- formulaire ---------- */
 function partOptions(selected){
+  /* connecté avec un participant vérifié : la passation est toujours la sienne */
+  if (S.me && (!selected || selected === S.me)){
+    $('fPart').innerHTML = `<option value="${S.me}" selected>${esc((S.meItem && S.meItem['o:title']) || '#' + S.me)}</option>`;
+    $('fPart').dataset.locked = '1'; $('newPart').hidden = true; return;
+  }
+  delete $('fPart').dataset.locked;
   $('fPart').innerHTML = '<option value="">' + esc(t('none')) + '</option>' +
     S.participants.map(p => `<option value="${p['o:id']}" ${p['o:id'] === selected ? 'selected' : ''}>${esc(p['o:title'])}</option>`).join('') +
     '<option value="new">' + esc(t('newPart')) + '</option>';
@@ -747,24 +900,27 @@ $('fPart').onchange = () => $('newPart').hidden = $('fPart').value !== 'new';
 
 function taskRow(tk = { id:null, name:'', pct:0 }){
   const d = document.createElement('div'); d.className = 'line'; d.dataset.id = tk.id || '';
-  d.innerHTML = `<input class="tName" placeholder="${esc(t('taskPh'))}" value="${esc(tk.name)}" aria-label="${esc(t('tasks'))}">
+  d.innerHTML = `<input class="tName" list="dlCat" autocomplete="off" placeholder="${esc(t('taskPh'))}" value="${esc(tk.name)}" aria-label="${esc(t('tasks'))}">
     <input class="tPct" type="number" min="0" max="100" step="5" value="${tk.pct}" aria-label="%">
     <button class="ghost" title="Retirer" aria-label="Retirer la tâche">✕</button>`;
   d.querySelector('button').onclick = () => { d.remove(); totals(); };
   d.querySelector('.tPct').oninput = totals;
   $('tasks').appendChild(d);
 }
-function convRow(c = { id:null, title:'', rang:'', desc:'', feel:[] }){
+function convRow(c = { id:null, title:'', rang:'', desc:'', feel:[], other:'' }){
   const d = document.createElement('div'); d.className = 'conv'; d.dataset.id = c.id || '';
   const n = $('convs').children.length + 1;
   d.innerHTML = `<div class="grid2">
       <label>${esc(t('convTitle'))}<input class="cTitle" value="${esc(c.title)}"></label>
       <label>${esc(t('rank'))}<input class="cRang" type="number" min="1" max="3" value="${esc(c.rang || n)}"></label>
     </div>
-    <label>${esc(t('convDesc'))}<textarea class="cDesc">${esc(c.desc)}</textarea></label>
+    <label>${esc(t('convDesc'))}</label>
+    <div class="dict"><textarea class="cDesc" aria-label="${esc(t('convDesc'))}">${esc(c.desc)}</textarea></div>
     <div class="feel">${FEELS.map(f => `<label><input type="checkbox" value="${f}" ${c.feel.includes(f) ? 'checked' : ''}> ${esc(tf(f))}</label>`).join('')}</div>
+    <input class="cOther other-emo" list="dlEmo" autocomplete="off" placeholder="${esc(t('otherEmo'))}" aria-label="${esc(t('otherEmo'))}" value="${esc(c.other || '')}">
     <div class="row"><button class="ghost danger">${esc(t('removeConv'))}</button></div>`;
-  d.querySelector('button').onclick = () => d.remove();
+  d.querySelector('.row button').onclick = () => d.remove();
+  addMic(d.querySelector('.cDesc'));
   $('convs').appendChild(d);
 }
 $('btnAddTask').onclick = () => taskRow();
@@ -785,7 +941,9 @@ function totals(){
 async function openForm(id){
   const m = $('formMsg'); show(m, '');
   $('formCard').hidden = false; $('tasks').innerHTML = ''; $('convs').innerHTML = '';
-  S.editing = { id:id || null, taskIds:[], convIds:[] };
+  stopMic();
+  S.editing = { id:id || null, taskIds:[], convIds:[], owner:true };
+  $('ownerMsg').hidden = true;
   $('formTitle').textContent = id ? t('session') + ' #' + id : t('newSession');
   $('btnDelete').hidden = !id;
   if (!id){
@@ -797,6 +955,7 @@ async function openForm(id){
     show(m, t('loadingSession'), 'info');
     try{
       const it = await api('items/' + id);
+      S.editing.owner = canWrite() && isOwner(it);
       $('fTitle').value = val(it,'dcterms:title'); $('fDate').value = val(it,'artinq:date');
       $('fLlm').value = val(it,'artinq:utiliseLLM'); $('fFreq').value = val(it,'artinq:frequence');
       $('fDuree').value = val(it,'artinq:dureeMinuteur') || 300; $('fImpr').value = val(it,'artinq:texte');
@@ -810,18 +969,30 @@ async function openForm(id){
       tasks.sort((a,b) => (+val(a,'artinq:ordre')||99) - (+val(b,'artinq:ordre')||99))
            .forEach(t => taskRow({ id:t['o:id'], name:val(t,'dcterms:title'), pct:+val(t,'artinq:pourcentage') || 0 }));
       convs.sort((a,b) => (+val(a,'artinq:ordre')||9) - (+val(b,'artinq:ordre')||9))
-           .forEach(c => convRow({ id:c['o:id'], title:val(c,'dcterms:title'), rang:val(c,'artinq:ordre'), desc:val(c,'artinq:pourquoiMarquante'),
-             feel:(c['artinq:aPourEmotion'] || []).map(x => (x.display_title || x['@value'] || '').toLowerCase()) }));
+           .forEach(c => {
+             const emos = (c['artinq:aPourEmotion'] || []).map(x => (x.display_title || x['@value'] || '').trim()).filter(Boolean);
+             const known = FEELS.filter(f => emos.some(e => norm(e) === norm(f)));
+             const other = emos.filter(e => !FEELS.some(f => norm(f) === norm(e))).join(', ');
+             convRow({ id:c['o:id'], title:val(c,'dcterms:title'), rang:val(c,'artinq:ordre'), desc:val(c,'artinq:pourquoiMarquante'), feel:known, other });
+           });
       if (!tasks.length) taskRow();
       totals(); show(m, '');
     }catch(e){ show(m, e.message, 'err'); }
   }
-  document.querySelectorAll('#formCard input, #formCard select, #formCard textarea, #formCard .sub button, #btnSave, #btnDelete')
-    .forEach(el => el.disabled = !canWrite());
+  applyEditable();
+  if (id && canWrite() && !S.editing.owner) show($('formMsg'), t('notOwner'), 'info');
   $('formCard').scrollIntoView({ behavior:'smooth' });
 }
+/* formulaire modifiable seulement par le participant propriétaire (lecture seule sinon) */
+function applyEditable(){
+  const editable = canWrite() && Boolean(S.editing && S.editing.owner);
+  document.querySelectorAll('#formCard input, #formCard select, #formCard textarea, #formCard .sub button, #formCard .conv button, #btnSave, #btnDelete')
+    .forEach(el => el.disabled = !editable);
+  if ($('fPart').dataset.locked) $('fPart').disabled = true;
+  $('btnSave').hidden = !editable; $('btnDelete').hidden = !editable || !(S.editing && S.editing.id);
+}
 $('btnNew').onclick = () => openForm(null);
-$('btnCancel').onclick = () => { $('formCard').hidden = true; };
+$('btnCancel').onclick = () => { stopMic(); $('formCard').hidden = true; };
 
 /* ---------- CREATE / UPDATE ---------- */
 $('btnSave').onclick = async () => {
@@ -829,34 +1000,44 @@ $('btnSave').onclick = async () => {
   const title = $('fTitle').value.trim();
   const tasks = [...$('tasks').children].map(d => ({ id:+d.dataset.id || null, name:d.querySelector('.tName').value.trim(), pct:+d.querySelector('.tPct').value || 0 })).filter(t => t.name);
   const convs = [...$('convs').children].map(d => ({ id:+d.dataset.id || null, title:d.querySelector('.cTitle').value.trim(), rang:d.querySelector('.cRang').value,
-    desc:d.querySelector('.cDesc').value.trim(), feel:[...d.querySelectorAll('.feel input:checked')].map(i => i.value) })).filter(c => c.title || c.desc);
+    desc:d.querySelector('.cDesc').value.trim(), feel:[...d.querySelectorAll('.feel input:checked')].map(i => i.value),
+    other:d.querySelector('.cOther').value.split(',').map(x => x.trim()).filter(Boolean) })).filter(c => c.title || c.desc);
   const sumT = tasks.reduce((a,t) => a + t.pct, 0), sumP = +$('pC').value + +$('pL').value + +$('pE').value;
   if (!title) return show(m, t('needTitle'), 'err');
   if (tasks.length && sumT !== 100) return show(m, t('tasks100',{n:sumT}), 'err');
   if (sumP !== 100) return show(m, t('parts100',{n:sumP}), 'err');
   if ($('fPart').value === 'new' && !$('fPseudo').value.trim()) return show(m, t('needPseudo'), 'err');
 
+  if (S.editing && S.editing.id && !S.editing.owner) return show(m, t('notOwner'), 'err');
+  stopMic();
   $('btnSave').disabled = true; show(m, t('saving'), 'info');
+  busy.on(t('busySave'), tasks.length + convs.length + 2);
   try{
-    let partId = $('fPart').value;
+    let partId = $('fPart').dataset.locked ? S.me : $('fPart').value;
     if (partId === 'new'){
       const p = await saveItem(null, body('Participant', { 'dcterms:title':lit('dcterms:title', $('fPseudo').value.trim()), 'artinq:profession':lit('artinq:profession', $('fMetier').value.trim()) }));
       partId = p['o:id'];
     }
     const taskIds = [];
-    for (const [k, t] of tasks.entries()){
-      const r = await saveItem(t.id, body('Tache', { 'dcterms:title':lit('dcterms:title', t.name), 'artinq:pourcentage':lit('artinq:pourcentage', t.pct), 'artinq:ordre':lit('artinq:ordre', k + 1) }));
+    for (const [k, tk] of tasks.entries()){
+      busy.step(t('tasks') + ' : ' + tk.name);
+      const cat = await findOrCreate('CategorieTache', tk.name);   // liste commune des catégories de tâches
+      const r = await saveItem(tk.id, body('Tache', { 'dcterms:title':lit('dcterms:title', tk.name), 'artinq:pourcentage':lit('artinq:pourcentage', tk.pct),
+        'artinq:ordre':lit('artinq:ordre', k + 1), 'artinq:aPourCategorie':res('artinq:aPourCategorie', [cat]) }));
       taskIds.push(r['o:id']);
     }
     const convIds = [];
     for (const c of convs){
+      busy.step(t('convsN') + ' : ' + (c.title || '…'));
       const emo = [];
-      for (const f of c.feel) emo.push(await findOrCreate('Emotion', f));
+      for (const f of [...c.feel, ...c.other]) emo.push(await findOrCreate('Emotion', f));
       const r = await saveItem(c.id, body('ConversationMarquante', { 'dcterms:title':lit('dcterms:title', c.title || 'Sans titre'), 'artinq:ordre':lit('artinq:ordre', c.rang),
         'artinq:pourquoiMarquante':lit('artinq:pourquoiMarquante', c.desc), 'artinq:aPourEmotion':res('artinq:aPourEmotion', emo) }));
       convIds.push(r['o:id']);
     }
+    busy.step('LLM');
     const llmId = await findOrCreate('LLM', $('fLlm').value);
+    busy.step(t('session'));
     const sess = await saveItem(S.editing.id, body('Passation', {
       'dcterms:title':lit('dcterms:title', title), 'artinq:date':lit('artinq:date', $('fDate').value),
       'artinq:porteSur':res('artinq:porteSur', [S.ids.exercice]),
@@ -866,7 +1047,7 @@ $('btnSave').onclick = async () => {
       'artinq:partEchangesCourts':lit('artinq:partEchangesCourts', $('pC').value), 'artinq:partConversationsLongues':lit('artinq:partConversationsLongues', $('pL').value),
       'artinq:partDialoguesEtendus':lit('artinq:partDialoguesEtendus', $('pE').value),
       'artinq:aPourConversation':res('artinq:aPourConversation', convIds), 'artinq:texte':lit('artinq:texte', $('fImpr').value.trim()),
-      'dcterms:isPartOf':res('dcterms:isPartOf', [S.survey]), 'dcterms:creator':lit('dcterms:creator', identity() ? identity().creator : '')
+      'dcterms:isPartOf':res('dcterms:isPartOf', [S.survey])
     }));
     /* les tâches et conversations retirées du formulaire sont supprimées */
     const gone = [...S.editing.taskIds.filter(i => !taskIds.includes(i)), ...S.editing.convIds.filter(i => !convIds.includes(i))];
@@ -876,22 +1057,26 @@ $('btnSave').onclick = async () => {
     show(m, t('saved',{id:sess['o:id']}), 'ok');
     if (!$('surveyCard').hidden) renderExercises().catch(() => {});
   }catch(e){ show(m, e.message, 'err'); }
-  finally{ $('btnSave').disabled = !canWrite(); }
+  finally{ busy.off(); $('btnSave').disabled = !canWrite(); }
 };
 
 /* ---------- DELETE ---------- */
 async function removeSession(id){
   if (!canWrite()) return;
+  const m = $('listMsg');
   if (!confirm(t('confirmDel',{id}))) return;
-  const m = $('listMsg'); show(m, t('deleting'), 'info');
+  show(m, t('deleting'), 'info');
+  busy.on(t('busyDelete'));
   try{
     const it = await api('items/' + id);
+    if (!isOwner(it)) throw new Error(t('notOwner'));
     for (const c of [...refs(it,'artinq:aPourTache'), ...refs(it,'artinq:aPourConversation')]) await api('items/' + c, { method:'DELETE' });
     await api('items/' + id, { method:'DELETE' });
     if (S.editing && S.editing.id === id) $('formCard').hidden = true;
     await loadList(); show(m, t('deleted',{id}), 'ok');
     if (!$('surveyCard').hidden) renderExercises().catch(() => {});
   }catch(e){ show(m, e.message, 'err'); }
+  finally{ busy.off(); }
 }
 $('btnDelete').onclick = () => S.editing && S.editing.id && removeSession(S.editing.id);
 

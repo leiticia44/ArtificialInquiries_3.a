@@ -204,7 +204,20 @@ L'exercice 3.a est relié (`dcterms:relation`) à :
 
 L'interface est disponible en **anglais** (termes du vademecum : *Rough Impressions*, *short exchanges*, *longer conversations*, *extended dialogue*…), en **français** (ma traduction), en **espagnol** et en **arabe** (affichage de droite à gauche). Choix en haut à droite, ou `?lang=en|fr|es|ar`. Les titres des exercices sont affichés dans la langue choisie quand ils ont un `artinq:titre` avec une langue.
 
-## 8. Structure du dépôt
+## 8. Améliorations (ergonomie et droits)
+
+| Demande | Ce que fait la page |
+|---|---|
+| **Autocomplétion + création automatique** | Les champs *LLM principal*, *tâche* et *autre émotion* proposent les valeurs des **listes communes à tous les exercices** : classes `artinq:LLM`, `artinq:CategorieTache` et `artinq:Emotion`, sans filtre de modèle. Avant d'enregistrer, la liste est relue ; la valeur est comparée sans tenir compte de la casse ni des accents (« claude » = « Claude », « fierte » = « Fierté »). Si elle n'existe pas, le contenu est créé dans la liste commune. Chaque tâche est reliée à sa catégorie (`artinq:aPourCategorie`). La *profession* propose les professions déjà saisies. |
+| **Fenêtre d'information pour les traitements longs** | Connexion, enregistrement, suppression et création d'enquête affichent une fenêtre d'attente avec l'étape en cours (« Étape 2 / 4 : lecture du vocabulaire commun »). |
+| **Exercice en cours** | Affiché en haut de la page (« Exercice en cours : 3.a — Impressions à chaud · Bloc 01 · vademecum p. 16-17 »), traduit selon la langue ; dans la liste de l'enquête, l'exercice est marqué « cet exercice ». |
+| **Liens vers la documentation** | En haut de la page : README, vademecum (HAL), vocabulaire commun `artinq`, documentation de l'API Omeka S, page des évaluations. |
+| **Ordre des exercices** | Tri par numéro puis par lettre (`artinq:numero` ou titre) : 1, 2.a, 2.b, 3.a, 3.b … 10.a, 11, 12, 13 (et non 13 avant 2.a comme dans un tri alphabétique). |
+| **Modifier / supprimer : uniquement le participant** | Chaque contenu enregistré garde son créateur (`dcterms:creator`, par ex. `cas:latmane`). La page n'affiche *Modifier* et *Supprimer* que pour ses propres passations ; les autres s'ouvrent en lecture seule. **Le relais le vérifie aussi côté serveur** : pour Google, GitHub et CAS, `proxy.php` refuse `PUT`, `PATCH` et `DELETE` si le créateur n'est pas la personne connectée, et écrit lui-même le créateur vérifié à chaque enregistrement (impossible de le falsifier). Avec une clé API, ce sont les droits d'Omeka S qui s'appliquent. |
+| **Dictée orale** | Un bouton 🎤 dans les champs de texte libre (« Mes impressions », « Ce qui s'est passé ») utilise la reconnaissance vocale du navigateur (Web Speech API, Chrome ou Edge), dans la langue choisie. |
+| **Vérification du participant** | À la connexion, le participant est recherché par `foaf:account` + `foaf:accountServiceHomepage` (avec un second essai sur toute la liste si le filtre ne répond pas). S'il y a des doublons, le plus ancien est gardé ; s'il n'existe pas, il est créé **puis relu** pour confirmer son identifiant. Un participant transmis par un autre exercice (`?participant=`) qui ne correspond pas au compte connecté est ignoré. |
+
+## 9. Structure du dépôt
 
 ```
 ArtificialInquiries_3.a/
